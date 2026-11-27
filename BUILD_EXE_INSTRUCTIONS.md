@@ -1,10 +1,19 @@
 # How to Create an Executable (.exe) File
 
-This guide explains how to convert the Python GUI application into a standalone executable file that can be run on Windows without requiring Python to be installed.
+This guide explains how to convert the Python application into a standalone executable file that can be run on Windows without requiring Python to be installed.
+
+There are two entry points:
+
+| Entry point | What it does | Console |
+|---|---|---|
+| `py_to_md.py` | Command-line converter (and the GUI when run with no arguments) | Yes — output goes to the terminal |
+| `py_to_md_gui.py` | Thin launcher for the GUI only | No |
+
+Both launch the same GUI; use `py_to_md_gui.py` when you want a windowed app with no console window, and `py_to_md.py` when you want the CLI.
 
 ## Prerequisites
 
-1. Python 3.8+ installed on your system
+1. Python 3.9+ installed on your system
 2. PyInstaller installed: `pip install pyinstaller`
 3. tkinterdnd2 installed (for drag-and-drop support): `pip install tkinterdnd2`
 
@@ -22,9 +31,20 @@ cd C:\Personal Projects\Py_to_MD
 ```
 
 ### 3. Build the Executable
-Run PyInstaller with the following command to create a single-file executable:
+**GUI executable** (no console window), using the checked-in spec file:
 ```bash
 pyinstaller --onefile --windowed --hidden-import=tkinterdnd2 py_to_md_gui.py
+```
+
+**CLI executable** (with console, for command-line use):
+```bash
+pyinstaller --onefile --console py_to_md.py
+```
+
+Or build from the spec files directly:
+```bash
+pyinstaller py_to_md.spec
+pyinstaller py_to_md_gui.spec
 ```
 
 ### Explanation of Flags:
@@ -33,9 +53,10 @@ pyinstaller --onefile --windowed --hidden-import=tkinterdnd2 py_to_md_gui.py
 - `py_to_md_gui.py`: The script to convert
 
 ### 4. Locate the Generated Executable
-After the build completes (may take a few minutes), you'll find the executable in:
+After the build completes (may take a few minutes), you'll find the executables in:
 ```
-C:\Personal Projects\Py_to_MD\dist\py_to_md_gui.exe
+C:\Personal Projects\Py_to_MD\dist\py_to_md.exe      (command-line version)
+C:\Personal Projects\Py_to_MD\dist\py_to_md_gui.exe  (GUI version)
 ```
 
 ### 5. Distribute the Executable
@@ -44,6 +65,8 @@ The `py_to_md_gui.exe` file in the `dist` folder is your standalone application.
 - Drag and drop Python files onto it
 - Use the browse button to select files
 - No Python installation required on the target machine
+
+The `dist/` folder is not tracked by git — rebuild the executables to produce a new binary.
 
 ## Optional: Customizing the Executable
 
