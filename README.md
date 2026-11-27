@@ -2,6 +2,12 @@
 
 A tool that converts Python source code into structured markdown optimized for LLM consumption — helping AI models understand your code, suggest improvements, and catch errors. The markdown keeps every function body, so an LLM can review actual logic instead of guessing from signatures.
 
+## Screenshots
+
+![Python to Markdown Converter GUI](The%20GUI.png)
+
+![Conversion complete](shot_gui_done.png)
+
 ## Features
 
 - **Code Body Inclusion**: Function and method bodies are preserved in fenced code blocks so LLMs can actually review your logic
