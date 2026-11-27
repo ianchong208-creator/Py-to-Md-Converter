@@ -20,3 +20,11 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Screenshot / redaction tooling scratch
+.redact_tmp/
+.shoot_tmp.py
+
+# Unused GUI screenshots (kept locally, not published)
+shot_gui_dropped.png
+shot_gui_empty.png
