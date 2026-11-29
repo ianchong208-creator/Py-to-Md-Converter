@@ -14,17 +14,18 @@ A tool that converts Python source code into structured markdown optimized for L
 - **Overview Section**: Module summary with entry point detection, class/function inventory, and dependency list
 - **Structured Output**: Well-organized markdown with clear sections for imports, classes, functions, constants, and variables
 - **AI-Friendly Format**: Hierarchical structure that's easy for LLMs to parse and understand
-- **Static Analysis** (verbose mode): Detects unused imports, unused variables, missing type annotations, and missing docstrings
+- **Static Analysis** (verbose mode): Detects unused imports, unused variables and constants, missing type annotations, and missing docstrings
 - **Token Efficiency Comparison** (verbose mode): Shows approximate token counts for original vs markdown output
 - **Error Detection**: Gracefully handles syntax errors and indentation errors with clear reporting, context, and suggested fixes
 - **Type Annotation Support**: Full rendering of argument and return type annotations (using `ast.unparse`)
 - **Default Values**: Parameter defaults, positional-only (`/`), keyword-only (`*`) and variadic parameters are shown in signatures
 - **Class Fields**: Dataclass fields and class attributes are listed with their annotations and defaults
+- **Module-Level Code**: The `if __name__ == "__main__":` block and other executable module-level statements are included, not dropped
 - **Async Support**: Handles `async def` functions and methods
 - **Nested Function Awareness**: Functions defined inside another function are marked with the function they are nested in, rendered one heading level deeper, and their body is not duplicated
 - **Accurate Metrics**: Top-level functions, nested functions and methods are counted separately
-- **Comprehensive Stdlib Detection**: ~200 standard library modules correctly classified
-- **Command-Line Interface**: Simple CLI for easy integration into workflows
+- **Comprehensive Stdlib Detection**: Standard library modules are identified from the running interpreter, so the list is always current
+- **Command-Line Interface**: Simple CLI with meaningful exit codes for easy integration into workflows
 - **Graphical User Interface**: Optional GUI with drag-and-drop support for easy file conversion
 - **Zero Core Dependencies**: Converter uses only Python standard library (requires Python 3.9+)
 
@@ -68,8 +69,11 @@ python py_to_md.py -v my_script.py
 # Convert and save to a file
 python py_to_md.py my_script.py -o my_script.md
 
-# Read from stdin
+# Read from stdin (piped input is detected automatically)
 cat my_script.py | python py_to_md.py
+
+# Read from stdin explicitly
+python py_to_md.py - < my_script.py
 ```
 
 ### Graphical User Interface
@@ -88,12 +92,24 @@ The GUI supports:
 ### Options
 
 - `-o, --output FILE`: Write output to FILE instead of stdout
-- `-v, --verbose`: Show static analysis (unused imports/variables, missing annotations/docstrings) and token efficiency comparison
+- `-v, --verbose`: Show static analysis (unused imports/variables/constants, missing annotations/docstrings) and token efficiency comparison
 - `--no-error-highlighting`: Disable error highlighting and reporting
 - `--gui`: Launch the graphical user interface
 - `--version`: Show version information
 
-Running `python py_to_md.py` with **no arguments** also launches the GUI.
+Running `python py_to_md.py` with **no arguments** launches the GUI — unless
+input is piped in, in which case stdin is converted. Use `-` to read stdin
+explicitly.
+
+### Exit Codes
+
+The CLI returns a meaningful exit code so it can be used in scripts and CI:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Conversion succeeded |
+| `1` | The source file has a syntax error (the error report is still written to the output) |
+| `2` | The file could not be read, or the output file could not be written |
 
 ## Output Format
 
@@ -112,22 +128,31 @@ Basic information: filename, size, line count, parse status.
 
 ### Static Analysis (verbose mode)
 - ⚠️ Unused imports
-- ⚠️ Unused variables
+- ⚠️ Unused variables and constants
 - 💡 Missing type annotations
 - 📝 Missing docstrings
 
 Findings are qualified with their owner, so `APIClient.get` and
-`retry_on_failure.wrapper` are never confused with each other.
+`retry_on_failure.wrapper` are never confused with each other. A name that
+is only referenced in a string annotation, inside an `if TYPE_CHECKING:`
+block, or listed in `__all__` is not reported as unused.
 
 ### Import Statements
 Categorized into:
-- **Standard Library**: Built-in Python modules (~200 recognized)
+- **Standard Library**: Modules recognized by the running interpreter
 - **Third-Party Packages**: External libraries
-- **Local Modules**: Project-specific imports
+- **Local Modules**: Project-specific imports, including relative imports
+  such as `from . import helper`
 
 ### Global Constants & Variables
 - **Constants**: UPPER_CASE named variables with values
 - **Variables**: Other module-level assignments with values
+
+### Module-Level Code
+Executable statements at module scope that have no other home in the output:
+the `if __name__ == "__main__":` block, `try`/`except ImportError` guards,
+and similar. These used to be dropped entirely, hiding the code that
+actually runs when the module is imported.
 
 ### Class Definitions
 Each class with:
@@ -199,6 +224,12 @@ Output:
 ## Global Constants & Variables
 *No constants or variables found*
 
+## Module-Level Code
+```python
+if __name__ == "__main__":
+    print(greet("World"))
+```
+
 ## Class Definitions
 *No classes found*
 
@@ -237,6 +268,28 @@ The structured markdown output helps AI models by:
 - Python 3.9+ (`ast.unparse`, used for annotations, decorators and values, requires 3.9)
 - Core converter: No external dependencies (uses only Python standard library)
 - GUI drag-and-drop feature: Requires `tkinterdnd2` (install via `pip install tkinterdnd2`)
+
+On Python 3.10 and newer the standard library module list is read from the
+running interpreter (`sys.stdlib_module_names`), so classification stays
+accurate across Python versions. Python 3.9 falls back to a bundled list.
+
+## Project Layout
+
+```
+py_to_md/
+    __init__.py    Public API exports
+    __main__.py    Enables `python -m py_to_md`
+    version.py     Version constant
+    analyzer.py    AST analysis and static checks
+    converter.py   Markdown rendering
+    cli.py         Command-line interface
+    gui.py         Graphical user interface
+py_to_md.py        Thin launcher -> py_to_md.cli.main
+py_to_md_gui.py    Thin launcher -> py_to_md.launch_gui
+```
+
+Both launchers and the PyInstaller spec files (`py_to_md.spec`,
+`py_to_md_gui.spec`) work exactly as before.
 
 ## License
 
