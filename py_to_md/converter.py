@@ -31,6 +31,7 @@ class PythonToMarkdownConverter:
         # tell whether the file was parsed cleanly.
         self.last_error: Optional[ErrorType] = None
         self.last_error_message: Optional[str] = None
+        self.last_read_error: Optional[str] = None
 
     def convert_file(self, file_path: str) -> str:
         """
@@ -46,12 +47,12 @@ class PythonToMarkdownConverter:
             content = self._read_source(file_path)
         except FileNotFoundError:
             self.last_error = None
-            self.last_error_message = f"File not found: {file_path}"
+            self.last_error_message = self.last_read_error = f"File not found: {file_path}"
             return f"# Error: File not found - {file_path}\n"
-        except Exception as e:
+        except (OSError, UnicodeError, SyntaxError, LookupError, ValueError) as e:
             self.last_error = None
-            self.last_error_message = str(e)
-            return f"# Error reading file: {str(e)}\n"
+            self.last_error_message = self.last_read_error = str(e)
+            return f"# Error reading file: {e}\n"
         return self.convert_string(content, file_path)
 
     @staticmethod
@@ -59,17 +60,10 @@ class PythonToMarkdownConverter:
         """Read a Python source file, honouring its encoding declaration.
 
         ``tokenize.open`` applies PEP 263 coding cookies and strips a UTF-8
-        BOM, so a latin-1 or UTF-16 source file is decoded correctly instead
-        of raising a UnicodeDecodeError.
+        BOM. Invalid source bytes are reported rather than replaced.
         """
-        try:
-            with tokenize.open(file_path) as f:
-                return f.read()
-        except UnicodeDecodeError:
-            # No usable encoding declaration — decode leniently so the
-            # parser can still report a meaningful error.
-            with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
-                return f.read()
+        with tokenize.open(file_path) as f:
+            return f.read()
 
     def convert_string(self, content: str, filename: str = "<string>") -> str:
         """
@@ -82,6 +76,7 @@ class PythonToMarkdownConverter:
         Returns:
             Markdown formatted string
         """
+        self.last_read_error = None
         # Try to parse the code
         try:
             tree = ast.parse(content)
@@ -158,7 +153,11 @@ class PythonToMarkdownConverter:
             return "\n".join(markdown_lines)
 
         # Analyze the AST
-        source_lines = content.splitlines()
+        # Match Python's physical lines; splitlines() also splits Unicode
+        # separators that can legally occur inside source strings.
+        source_lines = content.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        if not source_lines[-1]:
+            source_lines.pop()
         analyzer = PythonASTAnalyzer(
             source_lines=source_lines,
             show_details=self.show_details,

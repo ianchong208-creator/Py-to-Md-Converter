@@ -259,19 +259,20 @@ class PythonToMarkdownGUI:
                 highlight_errors=highlight
             )
             markdown_output = converter.convert_file(input_file)
-            self.root.after(0, self._conversion_done, markdown_output)
+            failed = converter.last_error is not None or converter.last_read_error is not None
+            self.root.after(0, self._conversion_done, markdown_output, failed)
         except Exception as e:
             self.root.after(0, self._conversion_error, str(e))
 
-    def _conversion_done(self, markdown_output):
-        """Handle successful conversion."""
+    def _conversion_done(self, markdown_output, failed):
+        """Display the conversion result."""
         self.is_converting = False
         self.progress.stop()
         self.convert_btn.config(state=tk.NORMAL)
 
         # A conversion that produced an error report is not a valid
         # document — do not offer to save or copy it.
-        if markdown_output.startswith("# Error"):
+        if failed:
             self.save_btn.config(state=tk.DISABLED)
             self.copy_btn.config(state=tk.DISABLED)
             self.status_label.config(text="❌ Conversion failed")

@@ -8,8 +8,9 @@ Exit codes:
 """
 
 import argparse
+import io
 import sys
-from typing import Optional
+import tokenize
 
 from .converter import PythonToMarkdownConverter
 from .version import __version__
@@ -143,14 +144,18 @@ def main(argv=None) -> int:
     )
 
     if use_stdin:
-        content = sys.stdin.read()
+        try:
+            content = _read_stdin()
+        except (OSError, UnicodeError, SyntaxError, LookupError, ValueError) as e:
+            print(f"Error: could not read {source_name}: {e}", file=sys.stderr)
+            return EXIT_FILE_ERROR
         markdown_output = converter.convert_string(content, source_name)
     else:
-        problem = _input_problem(source_name)
-        if problem:
-            print(f"Error: {problem}", file=sys.stderr)
-            return EXIT_FILE_ERROR
         markdown_output = converter.convert_file(source_name)
+        if converter.last_read_error is not None:
+            print(f"Error: could not read {source_name}: {converter.last_read_error}",
+                  file=sys.stderr)
+            return EXIT_FILE_ERROR
 
     # Output to file or stdout
     if args.output:
@@ -175,19 +180,16 @@ def main(argv=None) -> int:
     return EXIT_OK
 
 
-def _input_problem(path: str) -> Optional[str]:
-    """Describe why the input path cannot be converted, or None if it is fine."""
-    import os
-    try:
-        if not os.path.exists(path):
-            return f"file not found: {path}"
-        if os.path.isdir(path):
-            return f"not a file: {path}"
-        if not os.access(path, os.R_OK):
-            return f"file is not readable: {path}"
-    except OSError as e:
-        return f"cannot read {path}: {e}"
-    return None
+def _read_stdin() -> str:
+    """Decode piped Python source according to its own encoding declaration."""
+    if sys.stdin is None:
+        raise OSError("stdin is unavailable")
+    stream = getattr(sys.stdin, "buffer", None)
+    if stream is None:
+        return sys.stdin.read()
+    data = stream.read()
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+    return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
 
 
 if __name__ == "__main__":

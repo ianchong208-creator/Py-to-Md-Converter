@@ -156,8 +156,8 @@ class PythonASTAnalyzer(ast.NodeVisitor):
         runs when the module is imported.
         """
         handled = (
-            ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign,
-            ast.AugAssign, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+            ast.Import, ast.ImportFrom, ast.FunctionDef,
+            ast.AsyncFunctionDef, ast.ClassDef,
         )
         # The module docstring is a bare string expression, not executable
         # code — it is already reported in the Overview section.
@@ -168,6 +168,12 @@ class PythonASTAnalyzer(ast.NodeVisitor):
             body = body[1:]
         for stmt in body:
             if isinstance(stmt, handled):
+                continue
+            if isinstance(stmt, ast.Assign) and all(
+                    isinstance(target, ast.Name) for target in stmt.targets):
+                continue
+            if isinstance(stmt, (ast.AnnAssign, ast.AugAssign)) and isinstance(
+                    stmt.target, ast.Name):
                 continue
             source = self._statement_source(stmt)
             if source:
@@ -180,8 +186,13 @@ class PythonASTAnalyzer(ast.NodeVisitor):
         end = stmt.end_lineno or stmt.lineno
         if start < 0 or end > len(self.source_lines):
             return ""
-        block = '\n'.join(self.source_lines[start:end])
-        return textwrap.dedent(block).strip()
+        lines = self.source_lines[start:end]
+        # AST column offsets are UTF-8 byte offsets, not character indices.
+        if len(lines) == 1:
+            return lines[0].encode('utf-8')[stmt.col_offset:stmt.end_col_offset].decode('utf-8')
+        lines[0] = lines[0].encode('utf-8')[stmt.col_offset:].decode('utf-8')
+        lines[-1] = lines[-1].encode('utf-8')[:stmt.end_col_offset].decode('utf-8')
+        return '\n'.join(lines)
 
     def visit_Name(self, node):
         """Track name *references* for unused detection.
@@ -209,15 +220,34 @@ class PythonASTAnalyzer(ast.NodeVisitor):
         """Record names referenced inside an annotation node."""
         if annotation is None:
             return
-        if isinstance(annotation, ast.Constant) and \
-                isinstance(annotation.value, str):
+        if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
             try:
                 parsed = ast.parse(annotation.value, mode='eval')
             except SyntaxError:
                 return
-            for sub in ast.walk(parsed):
-                if isinstance(sub, ast.Name):
-                    self.used_names.add(sub.id)
+            self.used_names.update(sub.id for sub in ast.walk(parsed)
+                                   if isinstance(sub, ast.Name))
+            self._record_annotation_names(parsed.body)
+        elif isinstance(annotation, ast.Subscript):
+            self._record_annotation_names(annotation.value)
+            args = (annotation.slice.elts if isinstance(annotation.slice, ast.Tuple)
+                    else [annotation.slice])
+            origin = annotation.value
+            name = getattr(origin, 'id', getattr(origin, 'attr', ''))
+            binding = self.imported_names.get(name, name)
+            kind = binding.rsplit('.', 1)[-1]
+            if kind == 'Literal':
+                return
+            if kind == 'Annotated':
+                args = args[:1]
+            for arg in args:
+                self._record_annotation_names(arg)
+        elif isinstance(annotation, (ast.Tuple, ast.List)):
+            for item in annotation.elts:
+                self._record_annotation_names(item)
+        elif isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+            self._record_annotation_names(annotation.left)
+            self._record_annotation_names(annotation.right)
 
     def visit_If(self, node):
         """Detect the `if __name__ == "__main__":` guard.
@@ -274,7 +304,8 @@ class PythonASTAnalyzer(ast.NodeVisitor):
         if node.level and node.level > 0:
             # Relative import — always local to the current package.
             base = "." * node.level + module
-            self.imports['Local Modules'].add(base)
+            if module or any(alias.name == '*' for alias in node.names):
+                self.imports['Local Modules'].add(base)
             for alias in node.names:
                 local_name = alias.asname if alias.asname else alias.name
                 if not module and alias.name != '*':
@@ -291,6 +322,8 @@ class PythonASTAnalyzer(ast.NodeVisitor):
         if module:
             module_name = module.split('.')[0]  # Get top-level module
             self._categorize_import(module_name)
+        if module == '__future__':
+            return  # Compiler directives do not require a reference.
         for alias in node.names:
             local_name = alias.asname if alias.asname else alias.name
             self.imported_names[local_name] = (
@@ -319,7 +352,6 @@ class PythonASTAnalyzer(ast.NodeVisitor):
                 if isinstance(target, ast.Name):
                     if target.id == '__all__':
                         self._record_dunder_all(node.value)
-                        continue
                     var_name = target.id
                     value = self._get_value_repr(node.value)
                     if var_name.isupper() and len(var_name) > 1:
