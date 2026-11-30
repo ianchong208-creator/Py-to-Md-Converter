@@ -1,5 +1,43 @@
 # Update Log
 
+## v2.3 — Package Split & Bug Fixes (2026-11-29)
+
+### Bug Fixes
+- **Fixed stdin mode**: `cat file.py | python py_to_md.py` launched the GUI and hung forever instead of reading stdin. Piped input is now detected and converted; `-` forces stdin explicitly.
+- **Fixed exit codes**: the CLI always returned `0`. It now returns `1` when the source has a syntax error and `2` when a file cannot be read or an output file cannot be written, so the tool is usable in scripts and CI.
+- **Fixed the standard library list**: the hardcoded set of 202 names was 99 short of the real stdlib and still listed modules removed in Python 3.12 (`distutils`, `imp`, `smtpd`). The list now comes from `sys.stdlib_module_names` on Python 3.10+, with the old set kept as the Python 3.9 fallback.
+- **Fixed unused-import false positives**: names that are only referenced in a string annotation (`x: "Bar"`), inside an `if TYPE_CHECKING:` block, or listed in `__all__` were reported as unused. All three now count as uses.
+- **Fixed relative imports**: `from . import x` produced no import entry at all, and `from .foo import bar` lost its relative marker. Both are now recorded as local imports.
+- **Fixed `sys.stdout.reconfigure` crash**: the unguarded call raised `AttributeError` whenever stdout was not a `TextIOWrapper` (a `StringIO` under a test runner, for instance). The call is now guarded, and stderr is reconfigured alongside stdout.
+- **Fixed unused-constant detection**: `get_unused_variables` only scanned module-level variables, so an unused `MAX_RETRIES` was silently accepted. Constants are now checked too.
+- **Fixed the missing `__main__` block**: the body of `if __name__ == "__main__":` was absent from the output entirely, hiding the code that actually runs. Module-level executable statements are now included in a new section.
+- **Fixed inconsistent docstrings**: method docstrings rendered their first line only while function docstrings rendered in full. Both now render in full.
+- **Fixed false entry-point detection**: the entry point was inferred from the mere presence of the name `__name__`, so a module calling `logging.getLogger(__name__)` was reported as having a `__main__` guard. The guard is now detected from the AST.
+- **Fixed module-level compound statements**: module-level `try`/`except` blocks and similar statements were dropped from the output. They are now captured alongside the `__main__` guard.
+- **Fixed unwritable output paths**: `-o` to an invalid path produced a raw traceback. It now prints a clean error to stderr and exits `2`.
+- **Fixed the golden file**: `test_examples/complex.md` had drifted from the actual output. It is regenerated and now matches.
+- **Fixed source file encoding**: files were always read as UTF-8, so a latin-1 or BOM-prefixed source file failed. Encoding is now detected per PEP 263.
+- **Hoisted the third-party package list**: the set of known third-party packages was rebuilt on every import call. It is now a class constant.
+
+### New Features
+- **Module-Level Code section**: module-level executable code — the `__main__` guard, `try`/`except ImportError` guards — is now a section of its own.
+- **Exit codes**: `0` success, `1` syntax error, `2` file/IO error.
+
+### Improvements
+- **Package layout**: the 1609-line `py_to_md.py` is split into a `py_to_md/` package — `analyzer.py`, `converter.py`, `cli.py`, `gui.py`, `version.py`, `__init__.py` — so each concern lives in its own module. `py_to_md.py` and `py_to_md_gui.py` remain as thin launchers, so `python py_to_md.py`, `python py_to_md_gui.py`, `from py_to_md import launch_gui` and both PyInstaller spec files work unchanged.
+- **Lazy GUI import**: tkinter is only imported when the GUI is actually launched, so the core converter works on a machine without tkinter installed.
+
+### Files Changed
+- **`py_to_md/`** — new package (`__init__.py`, `analyzer.py`, `converter.py`, `cli.py`, `gui.py`, `version.py`)
+- **`py_to_md.py`** — reduced to a thin launcher
+- **`README.md`** — stdin behaviour, exit codes, Module-Level Code section, project layout
+- **`requirements.txt`** — `tkinterdnd2` is now documented as optional rather than listed unconditionally
+- **`UPDATE_LOG.md`** — this entry
+- **`test_examples/complex.md`** — regenerated to match the new output format
+- **`verify_fixes.py`** — new; reproduces every bug above and asserts the fix
+
+---
+
 ## v2.2 — Richer Signatures, Fields & Accurate Metrics (2026-11-28)
 
 ### New Features

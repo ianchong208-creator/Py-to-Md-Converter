@@ -1,4 +1,8 @@
-# No external dependencies required
-# This tool uses only Python standard library
-# Added tkinterdnd2 for drag-and-drop support
-tkinterdnd2
+# The core converter has no external dependencies — it uses only the
+# Python standard library.
+#
+# tkinterdnd2 is optional and only needed for drag-and-drop in the GUI.
+# The GUI still works without it, falling back to plain tkinter.
+# Uncomment the line below if you want drag-and-drop support:
+#
+# tkinterdnd2

@@ -15,6 +15,16 @@
 - **Lines**: 165 lines
 - **Status**: Successfully parsed
 
+## Static Analysis
+- ⚠️ `List` is imported but never used within this file
+- ⚠️ `Path` is imported but never used within this file
+- 💡 `retry_on_failure()` is missing a return type annotation
+- 💡 `retry_on_failure.decorator.wrapper()` is missing a return type annotation
+- 💡 `validate_input.wrapper()` is missing a return type annotation
+- 📝 Nested function `retry_on_failure.decorator` is missing a docstring
+- 📝 Nested function `retry_on_failure.decorator.wrapper` is missing a docstring
+- 📝 Nested function `validate_input.wrapper` is missing a docstring
+
 ## Import Statements
 - **Standard Library**:
   - `abc`
@@ -32,6 +42,13 @@
 - **Variables**:
   - `_request_count` = `0`
   - `_session_cache` = `{}`
+
+## Module-Level Code
+
+```python
+if __name__ == "__main__":
+    main()
+```
 
 ## Class Definitions
 ### `class APIResponse`
@@ -211,3 +228,9 @@ print(f"POST request status: {post_response.status_code}")
 - **Imports**: 6
 - **Constants**: 3
 - **Variables**: 2
+
+## Token Efficiency
+- **Original Python file**: ~1222 tokens (4891 bytes)
+- **This markdown**: ~1528 tokens (6140 bytes)
+- **Comparison**: ~25% more tokens (includes structural metadata and analysis)
+- **Added value**: Structured metadata, type annotations, code organization, and static analysis included
